@@ -63,6 +63,8 @@ data class RelayState(
     val startAtBoot: Boolean = true,
     /** Reach the Mac over Bluetooth when Wi-Fi can't. Needs Android 12 and the "Nearby devices" permission. */
     val bluetooth: Boolean = true,
+    /** Hidden from recent apps once left, so "clear all" can't close it. The notification says it's there. */
+    val keepInBackground: Boolean = false,
     /** Connected, but over Bluetooth rather than Wi-Fi. */
     val overBluetooth: Boolean = false,
 ) {
@@ -97,6 +99,7 @@ object Relay {
             autoSend = prefs.getBoolean("autoSend", false),
             startAtBoot = prefs.getBoolean("startAtBoot", true),
             bluetooth = prefs.getBoolean("bluetooth", true),
+            keepInBackground = prefs.getBoolean("keepInBackground", false),
         )
         refreshPermissions()
     }
@@ -154,6 +157,11 @@ object Relay {
 
     internal fun linkChanged(link: LinkState, macName: String?, problem: String?, overBluetooth: Boolean = false) =
         _state.update { it.copy(link = if (it.pairing == null) LinkState.UNPAIRED else link, macName = macName ?: it.macName, problem = problem, overBluetooth = overBluetooth) }
+
+    fun setKeepInBackground(on: Boolean) {
+        app.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("keepInBackground", on).apply()
+        _state.update { it.copy(keepInBackground = on) }
+    }
 
     fun setBluetooth(on: Boolean) {
         app.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("bluetooth", on).apply()

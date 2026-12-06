@@ -83,7 +83,7 @@ class RelayService : Service() {
             }
         }
         scope.launch {
-            Relay.state.map { Triple(it.link, it.macLabel, it.problem) }.distinctUntilChanged().collect {
+            Relay.state.map { listOf(it.link, it.macLabel, it.problem, it.overBluetooth, it.keepInBackground) }.distinctUntilChanged().collect {
                 // Once unpaired the service is stopping, and posting now would leave the notification behind.
                 if (Relay.state.value.pairing != null) notifications.notify(ID, notification(Relay.state.value))
             }
@@ -142,12 +142,17 @@ class RelayService : Service() {
             s.problem != null -> "Not connected" to s.problem
             else -> "Looking for ${s.macLabel}" to "Same Wi-Fi as your Mac? ClipRelay will connect when it can."
         }
+        // Said plainly, since with Keep in background on, this is the only sign ClipRelay is there at all.
+        val running = if (s.keepInBackground) "Hidden from recent apps, so it can't be swiped away. Tap here to open ClipRelay."
+            else "Tap here to open ClipRelay."
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(if (s.link == LinkState.CONNECTED) R.drawable.ic_stat else R.drawable.ic_stat_searching)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
+            .setSubText("Running in the background")
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText("$text\n$running"))
             .setContentIntent(open)
             .setOngoing(true)
             .setColor(Look.palette.apple.toArgb())

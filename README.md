@@ -56,6 +56,10 @@ Bluetooth is slower than Wi-Fi and reaches about a room or two, which is plenty 
 
 There are five colour themes: Relay, Sunset, Grape, Mint and Mono. Each changes the colours, the logo and the app icon. On Android, open **Options › Theme**. On the Mac, open the gear menu and turn on **Theme colours**. The home screen or Finder may take a moment to show the new icon.
 
+## Keeping it running on Android
+
+ClipRelay runs in the background with a notification, so copies from your Apple devices keep arriving. Some handhelds, like the AYN Thor, close everything when you clear recent apps. Turn on **Options › Keep in background** and ClipRelay hides itself from recent apps when you leave it, so it can't be swiped away. Its notification always shows that it's running; tap it, or the app icon, to open ClipRelay. **Options › Battery** lets it run without Android's battery limits.
+
 ## Sending from Android
 
 Copies from Apple devices always arrive on their own. Going the other way, Android only lets an app read the clipboard while it's on screen, so there are a few ways to send:

@@ -216,7 +216,14 @@ private fun Options(s: UiState, vm: MainViewModel) {
         Choice("On", s.relay.startAtBoot, Modifier.weight(1f), DroidGreen) { Relay.setStartAtBoot(true) }
         Choice("Off", !s.relay.startAtBoot, Modifier.weight(1f)) { Relay.setStartAtBoot(false) }
     }
-    Option("Background") {
+    Option("Keep in background") {
+        Choice("On", s.relay.keepInBackground, Modifier.weight(1f), DroidGreen) { Relay.setKeepInBackground(true) }
+        Choice("Off", !s.relay.keepInBackground, Modifier.weight(1f)) { Relay.setKeepInBackground(false) }
+    }
+    if (s.relay.keepInBackground) Option("") {
+        Label("Hidden from recent apps when you leave, so it can't be swiped away. Open it from its notification or the app icon.", Modifier.weight(1f), Muted, size = 12, lines = 3)
+    }
+    Option("Battery") {
         Choice(if (unrestricted) "Unrestricted" else "Stay connected", unrestricted, Modifier.weight(1f), DroidGreen) {
             if (!unrestricted) runCatching {
                 context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))

@@ -68,6 +68,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
+            // Takes effect when this screen is left: ClipRelay isn't in recent apps, so "clear all" can't close it.
+            Relay.state.map { it.keepInBackground }.distinctUntilChanged().collect(::hideFromRecents)
+        }
+        lifecycleScope.launch {
             // Posted, because the tap that changes this may come from the screen about to close.
             vm.state.map { it.useSecond }.distinctUntilChanged().collect { window.decorView.post { updateSecondScreen() } }
         }
@@ -82,6 +86,10 @@ class MainActivity : ComponentActivity() {
         started = true
         displays.registerDisplayListener(displayListener, null)
         updateSecondScreen()
+    }
+
+    private fun hideFromRecents(on: Boolean) {
+        getSystemService(android.app.ActivityManager::class.java)?.appTasks?.forEach { runCatching { it.setExcludeFromRecents(on) } }
     }
 
     override fun onResume() {
