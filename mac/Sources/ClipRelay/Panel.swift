@@ -7,11 +7,13 @@ struct Panel: View {
     @State private var unpairing: Relay.Device?
     @State private var choosingTheme = false
     @ObservedObject private var look = Look.shared
+    @ObservedObject private var updater = Updater.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             if let problem = relay.problem { Warning(text: problem) }
+            UpdateNote(updater: updater)
             devices
             recent
             if choosingTheme { ThemePicker() }
@@ -124,6 +126,10 @@ struct Panel: View {
                 Toggle("Open at login", isOn: $relay.openAtLogin)
                 Toggle("Theme colours", isOn: $choosingTheme)
                 Divider()
+                Toggle("Update automatically", isOn: $updater.automatic)
+                Toggle("Include betas", isOn: $updater.includeBetas)
+                Button("Check for updates") { updater.check() }
+                Divider()
                 Button("Reset pairing…") { confirmReset = true }
                 Divider()
                 Button("Quit ClipRelay") { NSApp.terminate(nil) }
@@ -175,6 +181,41 @@ struct ClipRow: View {
     private var icon: String {
         if !clip.fromApple { return "smartphone" }
         return clip.device == "iPhone or iPad" ? "iphone" : "laptopcomputer"
+    }
+}
+
+/// Shows only while an update is on its way, waiting, just checked, or failed.
+struct UpdateNote: View {
+    @ObservedObject var updater: Updater
+
+    var body: some View {
+        switch updater.phase {
+        case .idle:
+            EmptyView()
+        case .checking:
+            note("Checking for updates…")
+        case .upToDate:
+            note("ClipRelay \(updater.current) is the latest version.")
+        case .downloading(let version):
+            note("Downloading ClipRelay \(version)…")
+        case .ready(let version):
+            HStack {
+                Text("ClipRelay \(version) is ready.").font(.system(size: 12))
+                Spacer()
+                PillButton(title: "Restart to update", primary: true) { updater.install() }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
+        case .failed(let text):
+            Warning(text: text)
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.system(size: 12)).foregroundStyle(Theme.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
     }
 }
 

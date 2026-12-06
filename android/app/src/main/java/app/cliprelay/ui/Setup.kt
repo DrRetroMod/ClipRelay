@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import app.cliprelay.Look
+import app.cliprelay.Updates
 import app.cliprelay.Palette
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -243,9 +244,33 @@ private fun Options(s: UiState, vm: MainViewModel) {
             ) {}
         }
     }
+    Updating()
     Option("History") { Choice("Clear", false, Modifier.weight(1f)) { Relay.clearHistory() } }
     Option("Pairing") { Choice("Unpair ${s.relay.macLabel}", false, Modifier.weight(1f)) { vm.show(Overlay.ConfirmUnpair) } }
     Action("Done", Modifier.fillMaxWidth().padding(top = 4.dp)) { vm.show(null) }
+}
+
+/** Automatic updates, betas, and a way to check now, with what's happening underneath. */
+@Composable
+private fun Updating() {
+    val u by Updates.state.collectAsState()
+    Option("Updates") {
+        Choice("Automatic", u.automatic, Modifier.weight(1f), DroidGreen) { Updates.setAutomatic(true) }
+        Choice("Off", !u.automatic, Modifier.weight(1f)) { Updates.setAutomatic(false) }
+    }
+    Option("Betas") {
+        Choice("Include", u.includeBetas, Modifier.weight(1f), DroidGreen) { Updates.setIncludeBetas(true) }
+        Choice("Skip", !u.includeBetas, Modifier.weight(1f)) { Updates.setIncludeBetas(false) }
+    }
+    val status = when (val p = u.phase) {
+        Updates.Phase.Idle -> "Check now"
+        Updates.Phase.Checking -> "Checking…"
+        Updates.Phase.UpToDate -> "Up to date (${Updates.current.versionName})"
+        is Updates.Phase.Downloading -> "Downloading ${p.version}…"
+        is Updates.Phase.Installing -> "Installing ${p.version}…"
+        is Updates.Phase.Failed -> p.reason
+    }
+    Option("") { Choice(status, false, Modifier.weight(1f)) { Updates.checkNow() } }
 }
 
 /** A tile for each theme, showing its logo on its own background. Changes the colours, the logo and the app icon. */

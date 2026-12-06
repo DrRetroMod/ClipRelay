@@ -86,9 +86,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Updates.onScreen = true
         // Permissions may have been granted over ADB or in settings while away.
         Relay.refreshPermissions()
         Relay.link?.retryNow()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Updates.onScreen = false
     }
 
     override fun onStop() {
