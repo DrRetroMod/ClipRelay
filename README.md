@@ -11,7 +11,10 @@ iPhone / iPad  ⇄  Universal Clipboard  ⇄  Mac (ClipRelay)  ⇄  your Wi-Fi  
 ```
 
 > [!WARNING]
-> **This is an early alpha.** It has been tested with an Android emulator and a Mac, but not yet on a real dual-screen handheld or with an iPhone. There could be bugs.
+> **ClipRelay is still in beta.** It has been tested on a Mac and an Android emulator, on one screen and on two, but not yet on a real dual-screen handheld or with an iPhone. Expect some bugs, and please report any you find in [Issues](https://github.com/DrRetroMod/ClipRelay/issues).
+
+> [!NOTE]
+> **Written with AI, with love and lots of testing.** ClipRelay's code was written with Claude, Anthropic's AI. Every feature was tried out on a Mac and on Android as it was built, and fixed until it worked.
 
 It's a sibling of [CoverRelay](https://github.com/DrRetroMod/CoverRelay): same look, works with a gamepad or touch, and on dual-screen handhelds like the AYN Thor it uses both screens.
 
@@ -22,6 +25,14 @@ Download both from [Releases](https://github.com/DrRetroMod/ClipRelay/releases).
 **Mac** (macOS 14 or later): unzip the Mac download, move ClipRelay to Applications, then right-click it and choose **Open**. It isn't signed by a registered Apple developer, so macOS asks before opening it the first time. If macOS says it's damaged, run `xattr -dr com.apple.quarantine /Applications/ClipRelay.app` in Terminal, then open it again. It lives in the menu bar. The first time, it opens **Pair a device**. Turn on **Open at login** from the gear menu. macOS may ask whether ClipRelay can accept incoming connections: choose Allow.
 
 **Android** (11 or later): download the APK on your device and open it.
+
+## Updates
+
+Both apps keep themselves up to date from Releases. Each checks every few hours and installs a newer version on its own. Updates are only installed if they're signed by the project: the Mac app checks each download against its own key, and Android checks that the new APK is signed by the same key as the app you have.
+
+- **Mac:** the gear menu has **Update automatically**, **Include betas** and **Check for updates**. ClipRelay restarts by itself after an update. It needs to be in a folder you can write to, such as Applications.
+- **Android:** **Options** has **Updates** (Automatic or Off), **Betas** (Include or Skip) and **Check now**. The first update asks you to allow ClipRelay to install apps and to confirm; later ones install without asking.
+- **Betas** are test versions, published as pre-releases. A beta copy of ClipRelay includes them by default; turn **Include betas** off to wait for full releases.
 
 ## Pair
 
@@ -108,6 +119,8 @@ cd android && ./gradlew assembleRelease
 
 The Mac app needs only the Xcode Command Line Tools. The Android app needs the Android SDK and JDK 17.
 
+The Mac build signs its zip for the updater with a key in `~/.config/cliprelay/update.key`, made the first time by `mac/Tools/sign-update.swift`. To sign with a Developer ID and have Apple notarize the app, set `CLIPRELAY_SIGN_ID` and `CLIPRELAY_NOTARY_PROFILE` (see `mac/build-app.sh`).
+
 ## Licence
 
-GPL-3.0. ClipRelay is made with Claude, Anthropic's AI.
+GPL-3.0. ClipRelay is written with Claude, Anthropic's AI, with love and lots of testing.

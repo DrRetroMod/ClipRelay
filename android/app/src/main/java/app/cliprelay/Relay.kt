@@ -19,6 +19,7 @@ class App : Application() {
         super.onCreate()
         Look.init(this)
         Relay.init(this)
+        Updates.init(this)
     }
 }
 

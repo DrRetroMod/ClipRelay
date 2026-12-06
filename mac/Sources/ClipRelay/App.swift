@@ -8,6 +8,7 @@ struct ClipRelayApp: App {
     init() {
         // Applies the chosen theme's icon at launch.
         _ = Look.shared
+        Updater.shared.start()
     }
 
     var body: some Scene {
