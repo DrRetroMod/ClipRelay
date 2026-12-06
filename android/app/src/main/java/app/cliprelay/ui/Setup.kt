@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -79,6 +80,7 @@ fun Unpaired(s: UiState, vm: MainViewModel, showLogo: Boolean) {
                     Label("Pair with your Mac", size = 24, bold = true, lines = 2)
                     Label("Open ClipRelay on your Mac. It sits in the menu bar. Keep this device on the same Wi-Fi.", color = Muted, size = 15, lines = 4)
                     (step as? PairStep.Failed)?.let { Warning(it.why) }
+                    if (step == null) s.relay.problem?.let { Warning(it) }
                     s.screens.pairError?.let { Warning(it) }
                     if (s.screens.found.isEmpty()) {
                         Row(
@@ -205,12 +207,29 @@ private fun Options(s: UiState, vm: MainViewModel) {
         Choice("One", !s.screens.useSecond, Modifier.weight(1f)) { vm.setUseSecond(false) }
         Choice("Two", s.screens.useSecond, Modifier.weight(1f)) { vm.setUseSecond(true) }
     }
+    Option("Start at boot") {
+        Choice("On", s.relay.startAtBoot, Modifier.weight(1f), DroidGreen) { Relay.setStartAtBoot(true) }
+        Choice("Off", !s.relay.startAtBoot, Modifier.weight(1f)) { Relay.setStartAtBoot(false) }
+    }
     Option("Background") {
         Choice(if (unrestricted) "Unrestricted" else "Stay connected", unrestricted, Modifier.weight(1f), DroidGreen) {
             if (!unrestricted) runCatching {
                 context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
             }
             unrestricted = power.isIgnoringBatteryOptimizations(context.packageName)
+        }
+    }
+    // Without notifications, Android hides the status bar icon that shows ClipRelay is running.
+    var notifying by remember { mutableStateOf(context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) }
+    LifecycleResumeEffect(Unit) {
+        notifying = context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+    Option("Status bar icon") {
+        Choice(if (notifying) "Showing" else "Turn on", notifying, Modifier.weight(1f), DroidGreen) {
+            if (!notifying) runCatching {
+                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            }
         }
     }
     if (Build.VERSION.SDK_INT >= 33) Option("Quick Settings") {

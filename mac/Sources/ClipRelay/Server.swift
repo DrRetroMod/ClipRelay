@@ -49,8 +49,11 @@ final class Peer {
     private let queue: DispatchQueue
     private var closed = false
 
-    /// Set once the device has shown it holds the key. Nothing is sent to it before then.
+    /// Set once the device has shown it holds a key. Nothing is sent to it before then.
     var verified = false
+    /// The key it uses, and which paired device it is.
+    var key: Data?
+    var deviceID: UUID?
     var name = "Android"
 
     /// Pairing has started on this connection, waiting for the person to accept on the Mac.

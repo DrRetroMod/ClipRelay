@@ -9,7 +9,7 @@ struct ClipRelayApp: App {
         MenuBarExtra {
             Panel().environmentObject(relay)
         } label: {
-            Image(nsImage: MenuIcon.image(connected: !relay.devices.isEmpty && !relay.paused))
+            Image(nsImage: MenuIcon.image(connected: relay.anyConnected && !relay.paused))
         }
         .menuBarExtraStyle(.window)
     }

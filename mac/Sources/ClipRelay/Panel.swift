@@ -4,6 +4,7 @@ import SwiftUI
 struct Panel: View {
     @EnvironmentObject var relay: Relay
     @State private var confirmReset = false
+    @State private var unpairing: Relay.Device?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -22,7 +23,13 @@ struct Panel: View {
             Button("Reset", role: .destructive) { relay.resetPairing(); PairWindow.show(relay) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every paired device is disconnected, and has to scan the new code.")
+            Text("Every paired device is disconnected, and has to pair again.")
+        }
+        .alert("Unpair \(unpairing?.name ?? "this device")?", isPresented: Binding(get: { unpairing != nil }, set: { if !$0 { unpairing = nil } })) {
+            Button("Unpair", role: .destructive) { if let device = unpairing { relay.unpair(device.id) }; unpairing = nil }
+            Button("Cancel", role: .cancel) { unpairing = nil }
+        } message: {
+            Text("It stops sharing the clipboard straight away, and would have to pair again. Your other devices aren't affected.")
         }
     }
 
@@ -50,7 +57,7 @@ struct Panel: View {
                 HStack(spacing: 10) {
                     Image(systemName: "antenna.radiowaves.left.and.right").foregroundStyle(Theme.muted)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("No devices connected").font(.system(size: 13, weight: .semibold))
+                        Text("No devices paired").font(.system(size: 13, weight: .semibold))
                         Text(relay.listening ? "Waiting on \(relay.name)" : "Starting…").font(.system(size: 11)).foregroundStyle(Theme.muted)
                     }
                     Spacer()
@@ -61,14 +68,18 @@ struct Panel: View {
             } else {
                 ForEach(relay.devices) { device in
                     HStack(spacing: 10) {
-                        Image(systemName: "smartphone").foregroundStyle(Theme.android)
+                        Image(systemName: "smartphone").foregroundStyle(device.connected ? Theme.android : Theme.muted)
                         Text(device.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                         Spacer()
-                        Circle().fill(Theme.android).frame(width: 7, height: 7)
-                        Text("Connected").font(.system(size: 11)).foregroundStyle(Theme.muted)
+                        Circle().fill(device.connected ? Theme.android : Theme.raised).frame(width: 7, height: 7)
+                        Text(device.connected ? "Connected" : "Not connected").font(.system(size: 11)).foregroundStyle(Theme.muted)
                     }
                     .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
+                    .hoverRow()
+                    .contextMenu {
+                        Button("Unpair \(device.name)…", role: .destructive) { unpairing = device }
+                    }
+                    .help("Right-click to unpair")
                 }
             }
         }

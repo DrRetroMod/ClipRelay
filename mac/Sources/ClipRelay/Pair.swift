@@ -65,7 +65,7 @@ struct PairView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Text("This code holds the key that encrypts everything. Show it only to your own devices.")
+            Text("This code works once: the device that uses it gets a key of its own, and the code changes. Show it only to your own devices.")
                 .font(.system(size: 11)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
