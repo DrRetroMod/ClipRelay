@@ -11,8 +11,8 @@ android {
         applicationId = "app.cliprelay"
         minSdk = 30
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.2.2-beta"
+        versionCode = 5
+        versionName = "0.2.3-beta"
     }
     buildTypes {
         release {
