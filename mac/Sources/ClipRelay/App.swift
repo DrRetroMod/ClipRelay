@@ -5,6 +5,11 @@ import SwiftUI
 struct ClipRelayApp: App {
     @StateObject private var relay = Relay()
 
+    init() {
+        // Applies the chosen theme's icon at launch.
+        _ = Look.shared
+    }
+
     var body: some Scene {
         MenuBarExtra {
             Panel().environmentObject(relay)

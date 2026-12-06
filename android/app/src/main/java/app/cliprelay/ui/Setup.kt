@@ -13,6 +13,9 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import app.cliprelay.Look
+import app.cliprelay.Palette
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -207,6 +210,7 @@ private fun Options(s: UiState, vm: MainViewModel) {
         Choice("One", !s.screens.useSecond, Modifier.weight(1f)) { vm.setUseSecond(false) }
         Choice("Two", s.screens.useSecond, Modifier.weight(1f)) { vm.setUseSecond(true) }
     }
+    Themes()
     Option("Start at boot") {
         Choice("On", s.relay.startAtBoot, Modifier.weight(1f), DroidGreen) { Relay.setStartAtBoot(true) }
         Choice("Off", !s.relay.startAtBoot, Modifier.weight(1f)) { Relay.setStartAtBoot(false) }
@@ -242,6 +246,27 @@ private fun Options(s: UiState, vm: MainViewModel) {
     Option("History") { Choice("Clear", false, Modifier.weight(1f)) { Relay.clearHistory() } }
     Option("Pairing") { Choice("Unpair ${s.relay.macLabel}", false, Modifier.weight(1f)) { vm.show(Overlay.ConfirmUnpair) } }
     Action("Done", Modifier.fillMaxWidth().padding(top = 4.dp)) { vm.show(null) }
+}
+
+/** A tile for each theme, showing its logo on its own background. Changes the colours, the logo and the app icon. */
+@Composable
+private fun Themes() {
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Label("Theme", Modifier.width(110.dp), Muted, lines = 2)
+        Palette.entries.forEach { p ->
+            val chosen = p == Look.palette
+            Column(
+                Modifier.weight(1f).press { Look.choose(context, p) }.background(p.ground)
+                    .then(if (chosen) Modifier.border(2.dp, p.apple, Soft) else Modifier.border(1.dp, Raised, Soft))
+                    .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Mark(Modifier.size(26.dp), palette = p)
+                Label(p.label, color = if (chosen) p.ink else p.muted, size = 11, bold = chosen)
+            }
+        }
+    }
 }
 
 @Composable

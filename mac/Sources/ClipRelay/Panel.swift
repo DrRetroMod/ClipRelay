@@ -5,6 +5,8 @@ struct Panel: View {
     @EnvironmentObject var relay: Relay
     @State private var confirmReset = false
     @State private var unpairing: Relay.Device?
+    @State private var choosingTheme = false
+    @ObservedObject private var look = Look.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -12,8 +14,10 @@ struct Panel: View {
             if let problem = relay.problem { Warning(text: problem) }
             devices
             recent
+            if choosingTheme { ThemePicker() }
             footer
         }
+        .id(look.palette)
         .padding(14)
         .frame(width: 360)
         .background(Theme.ground)
@@ -118,6 +122,7 @@ struct Panel: View {
             Spacer()
             Menu {
                 Toggle("Open at login", isOn: $relay.openAtLogin)
+                Toggle("Theme colours", isOn: $choosingTheme)
                 Divider()
                 Button("Reset pairing…") { confirmReset = true }
                 Divider()

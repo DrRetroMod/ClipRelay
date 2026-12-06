@@ -17,6 +17,7 @@ import java.util.UUID
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        Look.init(this)
         Relay.init(this)
     }
 }

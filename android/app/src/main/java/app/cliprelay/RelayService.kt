@@ -1,5 +1,6 @@
 package app.cliprelay
 
+import androidx.compose.ui.graphics.toArgb
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -149,7 +150,7 @@ class RelayService : Service() {
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
-            .setColor(0xFF5CC8E8.toInt())
+            .setColor(Look.palette.apple.toArgb())
             .setCategory(Notification.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .apply {
