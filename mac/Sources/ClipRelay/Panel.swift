@@ -21,6 +21,7 @@ struct Panel: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             if let problem = relay.problem { Warning(text: problem) }
+            if let note = relay.bluetoothNote { Warning(text: note) }
             UpdateNote(updater: updater)
             devices
             recent
@@ -86,7 +87,7 @@ struct Panel: View {
                         Text(device.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                         Spacer()
                         Circle().fill(device.connected ? Theme.android : Theme.raised).frame(width: 7, height: 7)
-                        Text(device.connected ? "Connected" : "Not connected").font(.system(size: 11)).foregroundStyle(Theme.muted)
+                        Text(device.connected ? (device.overBluetooth ? "Connected over Bluetooth" : "Connected") : "Not connected").font(.system(size: 11)).foregroundStyle(Theme.muted)
                     }
                     .padding(10)
                     .hoverRow()
@@ -144,6 +145,7 @@ struct Panel: View {
             Spacer()
             Menu {
                 Toggle("Open at login", isOn: $relay.openAtLogin)
+                Toggle("Use Bluetooth too", isOn: $relay.useBluetooth)
                 Toggle("Theme colours", isOn: $choosingTheme)
                 Divider()
                 Toggle("Update automatically", isOn: $updater.automatic)

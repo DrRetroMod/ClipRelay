@@ -30,16 +30,21 @@ class Link(
     private val sealer = Sealer(pairing.key)
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val writeLock = Any()
-    @Volatile private var socket: Socket? = null
+    @Volatile private var pipe: Pipe? = null
     @Volatile private var out: DataOutputStream? = null
     @Volatile private var lastGood: InetSocketAddress? = null
+    /** A Wi-Fi connection found while on Bluetooth, used next. */
+    @Volatile private var upgrade: Socket? = null
+    /** Bluetooth devices that didn't accept this device's key, skipped for a while. */
+    private val wrongMacs = mutableSetOf<String>()
     private var refused = 0
 
     fun start() { scope.launch { run() } }
 
     fun stop() {
         scope.cancel()
-        runCatching { socket?.close() }
+        pipe?.close()
+        runCatching { upgrade?.close() }
     }
 
     /** The network changed: try again now, rather than waiting out the delay. */
@@ -49,9 +54,9 @@ class Link(
         var wait = 2_000L
         while (currentCoroutineContext().isActive) {
             Relay.linkChanged(LinkState.SEARCHING, null, Relay.state.value.problem)
-            val socket = connect()
-            if (socket != null) {
-                if (session(socket)) wait = 2_000L
+            val next = upgrade?.let { upgrade = null; SocketPipe(it) } ?: connect()?.let(::SocketPipe) ?: bluetooth()
+            if (next != null) {
+                if (session(next)) wait = 2_000L
             }
             withTimeoutOrNull(wait) { wake.receive() }
             wait = (wait * 2).coerceAtMost(60_000L)
@@ -66,6 +71,18 @@ class Link(
         return null
     }
 
+    /** When Wi-Fi can't reach the Mac: Bluetooth, if it's allowed and on. */
+    private suspend fun bluetooth(): Pipe? {
+        if (!Relay.state.value.bluetooth || !Bluetooth.allowed(context) || !Bluetooth.on(context)) return null
+        val device = Bluetooth.find(context, pairing.name, wrongMacs) ?: return null
+        val pipe = Bluetooth.open(context, device)
+        if (pipe == null) return null
+        lastBluetooth = device.address
+        return pipe
+    }
+
+    @Volatile private var lastBluetooth: String? = null
+
     private fun open(address: InetSocketAddress): Socket? = runCatching {
         Socket().apply {
             connect(address, 2_500)
@@ -77,16 +94,29 @@ class Link(
     }.getOrNull()
 
     /** True if the Mac accepted us. Returns when the connection ends. */
-    private fun session(socket: Socket): Boolean {
-        this.socket = socket
+    private fun session(pipe: Pipe): Boolean {
+        this.pipe = pipe
         var accepted = false
         val nonce = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
         val pinger = scope.launch {
             while (isActive) { delay(30_000); if (!write(Wire("ping"))) break }
         }
+        // On Bluetooth, a Mac that never answers is the wrong one (it can't hang up). And Wi-Fi is better whenever
+        // it's back, so keep looking for it.
+        val watcher = if (!pipe.overBluetooth) null else scope.launch {
+            delay(10_000)
+            if (!accepted) { lastBluetooth?.let { wrongMacs += it }; pipe.close(); return@launch }
+            while (isActive) {
+                delay(60_000)
+                val socket = connect() ?: continue
+                upgrade = socket
+                pipe.close()
+                break
+            }
+        }
         try {
-            val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
-            out = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+            val input = pipe.input
+            out = pipe.output
             write(Wire("hello", name = Relay.deviceName, nonce = nonce))
             while (true) {
                 val length = input.readInt()
@@ -98,8 +128,9 @@ class Link(
                     "hello" -> if (wire.nonce == nonce) {
                         accepted = true
                         refused = 0
-                        lastGood = socket.remoteSocketAddress as? InetSocketAddress
-                        Relay.linkChanged(LinkState.CONNECTED, wire.name, null)
+                        wrongMacs.clear()
+                        if (pipe is SocketPipe) lastGood = pipe.socket.remoteSocketAddress as? InetSocketAddress
+                        Relay.linkChanged(LinkState.CONNECTED, wire.name, null, overBluetooth = pipe.overBluetooth)
                     } else break
                     "clip" -> if (accepted) onClip(wire)
                     // A key of this device's own, replacing the one from the QR code (or the first alpha's shared key).
@@ -111,10 +142,11 @@ class Link(
         } catch (_: IOException) {
         } finally {
             pinger.cancel()
+            watcher?.cancel()
             out = null
-            runCatching { socket.close() }
+            pipe.close()
         }
-        if (!accepted && ++refused >= 3) {
+        if (!accepted && !pipe.overBluetooth && ++refused >= 3) {
             Relay.linkChanged(LinkState.SEARCHING, null, "${pairing.name} didn't accept this device. If its pairing was reset, pair again.")
         }
         return accepted
@@ -131,7 +163,7 @@ class Link(
             out.writeInt(sealed.size)
             out.write(sealed)
             out.flush()
-        }.onFailure { runCatching { socket?.close() } }.isSuccess
+        }.onFailure { pipe?.close() }.isSuccess
     }
 
     /** Asks Bonjour where the Mac is. Gives up after a few seconds. */

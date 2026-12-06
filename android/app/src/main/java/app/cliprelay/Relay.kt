@@ -61,6 +61,10 @@ data class RelayState(
     val overlayGranted: Boolean = false,
     /** Connect to the Mac when the device starts, without opening ClipRelay. */
     val startAtBoot: Boolean = true,
+    /** Reach the Mac over Bluetooth when Wi-Fi can't. Needs Android 12 and the "Nearby devices" permission. */
+    val bluetooth: Boolean = true,
+    /** Connected, but over Bluetooth rather than Wi-Fi. */
+    val overBluetooth: Boolean = false,
 ) {
     val macLabel get() = macName ?: pairing?.name ?: "your Mac"
     val autoReady get() = autoSend && logsGranted && overlayGranted
@@ -92,6 +96,7 @@ object Relay {
             pairing = pairing, link = if (pairing == null) LinkState.UNPAIRED else LinkState.SEARCHING,
             autoSend = prefs.getBoolean("autoSend", false),
             startAtBoot = prefs.getBoolean("startAtBoot", true),
+            bluetooth = prefs.getBoolean("bluetooth", true),
         )
         refreshPermissions()
     }
@@ -147,8 +152,14 @@ object Relay {
 
     fun clearHistory() = _state.update { it.copy(clips = emptyList()) }
 
-    internal fun linkChanged(link: LinkState, macName: String?, problem: String?) =
-        _state.update { it.copy(link = if (it.pairing == null) LinkState.UNPAIRED else link, macName = macName ?: it.macName, problem = problem) }
+    internal fun linkChanged(link: LinkState, macName: String?, problem: String?, overBluetooth: Boolean = false) =
+        _state.update { it.copy(link = if (it.pairing == null) LinkState.UNPAIRED else link, macName = macName ?: it.macName, problem = problem, overBluetooth = overBluetooth) }
+
+    fun setBluetooth(on: Boolean) {
+        app.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("bluetooth", on).apply()
+        _state.update { it.copy(bluetooth = on) }
+        link?.retryNow()
+    }
 
     internal fun record(clip: Clip) = _state.update { s ->
         s.copy(clips = (listOf(clip) + s.clips.filterNot { it.text == clip.text }).take(40))

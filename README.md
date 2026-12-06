@@ -40,6 +40,18 @@ Both devices need to be on the same Wi-Fi.
 - **With a camera:** tap **Scan the code instead** and scan the code in the Mac's **Pair a device** window.
 - **Mac not in the list?** Some networks block device discovery. Tap **Enter its address** and type the address shown at the bottom of **Pair a device**.
 
+## Wi-Fi and Bluetooth
+
+ClipRelay uses your Wi-Fi when it can, and Bluetooth when it can't: out of range of the network, on a different network, or on one that keeps devices apart. It goes back to Wi-Fi as soon as it can reach the Mac again. Bluetooth carries the same encrypted messages as Wi-Fi, only for devices already paired, and pairing itself always happens over Wi-Fi or the code.
+
+- **Mac:** **Use Bluetooth too** in the gear menu (on by default). macOS asks once whether ClipRelay may use Bluetooth. A device on Bluetooth shows **Connected over Bluetooth**.
+- **Android** (12 or later): **Options › Bluetooth backup**. The first time, tap **Allow nearby devices**. ClipRelay doesn't use your location.
+
+Bluetooth is slower than Wi-Fi and reaches about a room or two, which is plenty for text. Apple's own Universal Clipboard works in a similar way: Bluetooth to notice a copy nearby, and a direct Wi-Fi link to carry it.
+
+> [!NOTE]
+> Bluetooth is new in this beta and hasn't been tried on a real Android device yet.
+
 ## Themes
 
 There are five colour themes: Relay, Sunset, Grape, Mint and Mono. Each changes the colours, the logo and the app icon. On Android, open **Options › Theme**. On the Mac, open the gear menu and turn on **Theme colours**. The home screen or Finder may take a moment to show the new icon.

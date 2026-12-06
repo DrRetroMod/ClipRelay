@@ -237,6 +237,7 @@ private fun Options(s: UiState, vm: MainViewModel) {
             }
         }
     }
+    BluetoothOption(s)
     if (Build.VERSION.SDK_INT >= 33) Option("Quick Settings") {
         Choice("Add the tile", false, Modifier.weight(1f)) {
             context.getSystemService(StatusBarManager::class.java).requestAddTileService(
@@ -248,6 +249,26 @@ private fun Options(s: UiState, vm: MainViewModel) {
     Option("History") { Choice("Clear", false, Modifier.weight(1f)) { Relay.clearHistory() } }
     Option("Pairing") { Choice("Unpair ${s.relay.macLabel}", false, Modifier.weight(1f)) { vm.show(Overlay.ConfirmUnpair) } }
     Action("Done", Modifier.fillMaxWidth().padding(top = 4.dp)) { vm.show(null) }
+}
+
+/** Bluetooth, for when Wi-Fi can't reach the Mac. Asks for "Nearby devices" the first time. */
+@Composable
+private fun BluetoothOption(s: UiState) {
+    val context = LocalContext.current
+    if (!app.cliprelay.Bluetooth.supported(context)) return
+    var allowed by remember { mutableStateOf(app.cliprelay.Bluetooth.allowed(context)) }
+    val ask = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
+        allowed = app.cliprelay.Bluetooth.allowed(context)
+        if (allowed) Relay.setBluetooth(true)
+    }
+    Option("Bluetooth backup") {
+        if (!allowed) {
+            Choice("Allow nearby devices", false, Modifier.weight(1f)) { ask.launch(app.cliprelay.Bluetooth.permissions) }
+        } else {
+            Choice("On", s.relay.bluetooth, Modifier.weight(1f), DroidGreen) { Relay.setBluetooth(true) }
+            Choice("Off", !s.relay.bluetooth, Modifier.weight(1f)) { Relay.setBluetooth(false) }
+        }
+    }
 }
 
 /** Automatic updates, betas, and a way to check now, with what's happening underneath. */

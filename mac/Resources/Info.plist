@@ -30,6 +30,8 @@
 	</array>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>ClipRelay uses Bluetooth to share your clipboard with your Android devices when they can't reach this Mac over Wi-Fi.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>ClipRelay talks to your Android devices on your own network, to share what you copy.</string>
 </dict>

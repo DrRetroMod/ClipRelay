@@ -35,7 +35,7 @@ final class Server {
         }
         listener.newConnectionHandler = { [weak self] connection in
             guard let self else { return }
-            self.onConnection?(Peer(connection, queue: self.queue))
+            self.onConnection?(NetPeer(connection, queue: self.queue))
         }
         listener.start(queue: queue)
         self.listener = listener
@@ -43,11 +43,9 @@ final class Server {
 }
 
 /// One connected device. Messages are framed as a 4-byte big-endian length, then that many sealed bytes.
-final class Peer {
+/// One connected device, over Wi-Fi (NetPeer) or Bluetooth (BluetoothPeer). Frames are the same either way.
+class Peer {
     let id = UUID()
-    private let connection: NWConnection
-    private let queue: DispatchQueue
-    private var closed = false
 
     /// Set once the device has shown it holds a key. Nothing is sent to it before then.
     var verified = false
@@ -55,6 +53,7 @@ final class Peer {
     var key: Data?
     var deviceID: UUID?
     var name = "Android"
+    var overBluetooth: Bool { false }
 
     /// Pairing has started on this connection, waiting for the person to accept on the Mac.
     var pairing = false
@@ -63,12 +62,22 @@ final class Peer {
     var onFrame: ((Peer, Data, Bool) -> Void)?
     var onClose: ((Peer) -> Void)?
 
+    func start() {}
+    func send(_ sealed: Data, plain: Bool = false) {}
+    func close() {}
+}
+
+final class NetPeer: Peer {
+    private let connection: NWConnection
+    private let queue: DispatchQueue
+    private var closed = false
+
     init(_ connection: NWConnection, queue: DispatchQueue) {
         self.connection = connection
         self.queue = queue
     }
 
-    func start() {
+    override func start() {
         connection.stateUpdateHandler = { [weak self] state in
             switch state {
             case .failed, .cancelled: self?.close()
@@ -101,7 +110,7 @@ final class Peer {
         }
     }
 
-    func send(_ sealed: Data, plain: Bool = false) {
+    override func send(_ sealed: Data, plain: Bool = false) {
         guard !closed else { return }
         var length = (UInt32(sealed.count) | (plain ? 0x8000_0000 : 0)).bigEndian
         let frame = Data(bytes: &length, count: 4) + sealed
@@ -110,7 +119,7 @@ final class Peer {
         })
     }
 
-    func close() {
+    override func close() {
         queue.async { [weak self] in
             guard let self, !self.closed else { return }
             self.closed = true
