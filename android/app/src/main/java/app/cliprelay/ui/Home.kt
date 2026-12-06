@@ -90,7 +90,7 @@ fun Showcase(s: UiState, modifier: Modifier = Modifier, full: Boolean = false) {
 @Composable
 private fun Status(r: RelayState) {
     val (color, text) = when (r.link) {
-        LinkState.CONNECTED -> DroidGreen to "Connected to ${r.macLabel}"
+        LinkState.CONNECTED -> DroidGreen to (if (r.overBluetooth) "Connected to ${r.macLabel} over Bluetooth" else "Connected to ${r.macLabel}")
         LinkState.SEARCHING -> Caution to "Looking for ${r.macLabel}"
         LinkState.UNPAIRED -> Muted to "Not paired"
     }

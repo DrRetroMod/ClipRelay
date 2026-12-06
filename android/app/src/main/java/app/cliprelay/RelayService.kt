@@ -138,7 +138,7 @@ class RelayService : Service() {
             this, 1, Intent(this, ClipReaderActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
         )
         val (title, text) = when {
-            s.link == LinkState.CONNECTED -> "Connected to ${s.macLabel}" to if (s.autoReady) "Copies go both ways automatically" else "Copies from your Apple devices arrive here"
+            s.link == LinkState.CONNECTED -> (if (s.overBluetooth) "Connected to ${s.macLabel} over Bluetooth" else "Connected to ${s.macLabel}") to if (s.autoReady) "Copies go both ways automatically" else "Copies from your Apple devices arrive here"
             s.problem != null -> "Not connected" to s.problem
             else -> "Looking for ${s.macLabel}" to "Same Wi-Fi as your Mac? ClipRelay will connect when it can."
         }

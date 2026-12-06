@@ -10,6 +10,7 @@ final class Relay: ObservableObject {
         let id: UUID
         let name: String
         let connected: Bool
+        var overBluetooth = false
     }
 
     /// A device asking to pair by code. Both screens show `code`; the person accepts here if they match.
@@ -45,6 +46,8 @@ final class Relay: ObservableObject {
     private let keys = Keyring()
     private let watcher = PasteboardWatcher()
     private var server: Server?
+    private var bluetooth: BluetoothServer?
+    private var bluetoothProblem: String?
     private var peers: [UUID: Peer] = [:]
     /// Clip ids seen recently, so the same message is never applied twice.
     private var seen: [String] = []
@@ -56,6 +59,7 @@ final class Relay: ObservableObject {
         watcher.onCopy = { [weak self] text, remote in self?.copiedHere(text, remote: remote) }
         watcher.start()
         listen()
+        if useBluetooth { startBluetooth() }
         // Routers drop idle connections, often after a few minutes. Every 30 seconds is enough, and costs little.
         let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in self?.broadcast(Wire(t: "ping")) }
         timer.tolerance = 5
@@ -184,6 +188,26 @@ final class Relay: ObservableObject {
         peer.send(data, plain: true)
     }
 
+    /// Lets devices reach this Mac over Bluetooth when they can't over Wi-Fi.
+    @Published var useBluetooth = UserDefaults.standard.object(forKey: "bluetooth") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(useBluetooth, forKey: "bluetooth")
+            if useBluetooth { startBluetooth() } else { bluetooth?.stop(); bluetooth = nil; bluetoothProblem = nil }
+        }
+    }
+
+    private func startBluetooth() {
+        guard bluetooth == nil else { return }
+        let bluetooth = BluetoothServer(name: name)
+        bluetooth.onConnection = { [weak self] peer in DispatchQueue.main.async { self?.adopt(peer) } }
+        bluetooth.onState = { [weak self] message in DispatchQueue.main.async { self?.bluetoothProblem = message; self?.objectWillChange.send() } }
+        bluetooth.start()
+        self.bluetooth = bluetooth
+    }
+
+    /// Shown in the panel, under any network problem.
+    var bluetoothNote: String? { useBluetooth ? bluetoothProblem : nil }
+
     // MARK: Network
 
     private func listen() {
@@ -261,7 +285,7 @@ final class Relay: ObservableObject {
             watcher.write(text)
             add(Clip(text: text, device: peer.name, fromApple: false))
             // On to any other Android devices.
-            for other in peers.values where other !== peer && other.verified { send(wire, to: other) }
+            for other in reachable() where other.deviceID != peer.deviceID { send(wire, to: other) }
         default:
             break
         }
@@ -273,12 +297,29 @@ final class Relay: ObservableObject {
     }
 
     private func broadcast(_ wire: Wire) {
-        for peer in peers.values where peer.verified { send(wire, to: peer) }
+        for peer in reachable() { send(wire, to: peer) }
+    }
+
+    /// One connection for each device: Wi-Fi when it has it, Bluetooth when that's all there is.
+    private func reachable() -> [Peer] {
+        var best: [UUID: Peer] = [:]
+        var loose: [Peer] = []
+        for peer in peers.values where peer.verified {
+            guard let id = peer.deviceID else { loose.append(peer); continue }
+            if let current = best[id], !current.overBluetooth { continue }
+            best[id] = peer
+        }
+        return Array(best.values) + loose
     }
 
     private func refreshDevices() {
-        let connected = Set(peers.values.filter(\.verified).compactMap(\.deviceID))
-        devices = keys.devices.map { Device(id: $0.id, name: $0.name, connected: connected.contains($0.id)) }
+        let live = peers.values.filter(\.verified)
+        let connected = Set(live.compactMap(\.deviceID))
+        // Over Bluetooth only if it has no Wi-Fi connection as well.
+        let wifi = Set(live.filter { !$0.overBluetooth }.compactMap(\.deviceID))
+        devices = keys.devices.map {
+            Device(id: $0.id, name: $0.name, connected: connected.contains($0.id), overBluetooth: connected.contains($0.id) && !wifi.contains($0.id))
+        }
     }
 }
 
