@@ -6,6 +6,14 @@ struct Panel: View {
     @State private var confirmReset = false
     @State private var unpairing: Relay.Device?
     @State private var choosingTheme = false
+    @State private var rowHeights: [Int: CGFloat] = [:]
+
+    /// The first three rows, and the gaps between them.
+    private var visibleHeight: CGFloat {
+        let shown = min(relay.history.count, 3)
+        let rows = (0..<shown).reduce(CGFloat(0)) { $0 + (rowHeights[$1] ?? 58) }
+        return rows + CGFloat(max(shown - 1, 0)) * 4
+    }
     @ObservedObject private var look = Look.shared
     @ObservedObject private var updater = Updater.shared
 
@@ -95,6 +103,13 @@ struct Panel: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("RECENT").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
+                if relay.history.count > 3 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "chevron.down")
+                        Text("scroll for \(relay.history.count - 3) more")
+                    }
+                    .font(.system(size: 11)).foregroundStyle(Theme.muted.opacity(0.8))
+                }
                 Spacer()
                 if !relay.history.isEmpty {
                     Button("Clear") { relay.clearHistory() }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.muted)
@@ -107,13 +122,18 @@ struct Panel: View {
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
             } else {
+                // Three clips at most, then it scrolls.
                 ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(relay.history) { clip in ClipRow(clip: clip) { relay.use(clip) } }
+                    VStack(spacing: 4) {
+                        ForEach(Array(relay.history.enumerated()), id: \.element.id) { index, clip in
+                            ClipRow(clip: clip) { relay.use(clip) }
+                                .background(GeometryReader { Color.clear.preference(key: RowHeights.self, value: [index: $0.size.height]) })
+                        }
                     }
                 }
-                .frame(maxHeight: 300)
-                .fixedSize(horizontal: false, vertical: relay.history.count < 5)
+                .scrollIndicators(.visible)
+                .frame(height: visibleHeight)
+                .onPreferenceChange(RowHeights.self) { rowHeights = $0 }
             }
         }
     }
@@ -141,6 +161,11 @@ struct Panel: View {
             .fixedSize()
         }
     }
+}
+
+private struct RowHeights: PreferenceKey {
+    static var defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) { value.merge(nextValue()) { $1 } }
 }
 
 struct ClipRow: View {
