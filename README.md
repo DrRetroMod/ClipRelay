@@ -1,20 +1,18 @@
-<p align="center"><img src="docs/icon.png" width="128" alt="ClipRelay"></p>
-
-<h1 align="center">ClipRelay</h1>
+<h1 align="center"><img src="docs/icon.png" width="96" alt=""><br>ClipRelay</h1>
 
 Brings an Android device into your Apple clipboard. Copy on your Mac, iPhone or iPad and it's on the Android device's clipboard. Copy on the Android device and it's on all of them.
+
+> [!WARNING]
+> **ClipRelay is still in beta.** It works, but it could have bugs. It has been tested on a Mac and an Android emulator, on one screen and on two, but not yet on a real dual-screen handheld or with an iPhone.
+
+> [!NOTE]
+> **Written with AI, but with love and lots of testing.** ClipRelay's code is written with Claude, Anthropic's AI, and every feature is shaped and tried out by hand before it's released.
 
 Your Mac is the bridge. iPhone and iPad copies already reach the Mac through Universal Clipboard. ClipRelay passes them on to Android, and sends Android copies back to the Mac, where Universal Clipboard takes them to the iPhone and iPad.
 
 ```
 iPhone / iPad  ⇄  Universal Clipboard  ⇄  Mac (ClipRelay)  ⇄  your Wi-Fi  ⇄  Android (ClipRelay)
 ```
-
-> [!WARNING]
-> **ClipRelay is still in beta.** It has been tested on a Mac and an Android emulator, on one screen and on two, but not yet on a real dual-screen handheld or with an iPhone. Expect some bugs, and please report any you find in [Issues](https://github.com/DrRetroMod/ClipRelay/issues).
-
-> [!NOTE]
-> **Written with AI, with love and lots of testing.** ClipRelay's code was written with Claude, Anthropic's AI. Every feature was tried out on a Mac and on Android as it was built, and fixed until it worked.
 
 It's a sibling of [CoverRelay](https://github.com/DrRetroMod/CoverRelay): same look, works with a gamepad or touch, and on dual-screen handhelds like the AYN Thor it uses both screens.
 
