@@ -1,18 +1,19 @@
 import AppKit
 import SwiftUI
 
-/// The same palette as the Android app (and CoverRelay before it).
+/// The chosen theme's colours (see Look). Views that use them are rebuilt when the theme changes.
 enum Theme {
-    static let ground = Color(hex: 0x12171A)
-    static let panel = Color(hex: 0x1C2327)
-    static let raised = Color(hex: 0x2A3338)
-    static let ink = Color(hex: 0xF1F3EE)
-    static let muted = Color(hex: 0xA3AFB3)
+    private static var p: Palette { Look.shared.palette }
+    static var ground: Color { Color(hex: p.ground) }
+    static var panel: Color { Color(hex: p.panel) }
+    static var raised: Color { Color(hex: p.raised) }
+    static var ink: Color { Color(hex: p.ink) }
+    static var muted: Color { Color(hex: p.muted) }
     static let caution = Color(hex: 0xFFD166)
-    /// Apple devices.
-    static let apple = Color(hex: 0x5CC8E8)
+    /// Apple devices, and the main buttons.
+    static var apple: Color { Color(hex: p.apple) }
     /// Android devices.
-    static let android = Color(hex: 0x9AD06B)
+    static var android: Color { Color(hex: p.android) }
 }
 
 extension Color {
@@ -34,19 +35,23 @@ enum Mark {
 
 struct Logo: View {
     var size: CGFloat = 28
+    /// Defaults to the chosen theme.
+    var palette: Palette? = nil
 
     var body: some View {
         Canvas { context, canvas in
+            let p = palette ?? Look.shared.palette
+            let ground = Color(hex: p.ground)
             let s = canvas.width / 72
             func scaled(_ r: CGRect) -> CGRect { CGRect(x: r.minX * s, y: r.minY * s, width: r.width * s, height: r.height * s) }
             var c = Path()
             c.addLines(Mark.c.map { CGPoint(x: $0.x * s, y: $0.y * s) })
             c.closeSubpath()
-            context.fill(c, with: .color(Theme.ink))
-            context.fill(Path(roundedRect: scaled(Mark.back), cornerRadius: 3 * s), with: .color(Theme.android))
-            context.fill(Path(roundedRect: scaled(Mark.front).insetBy(dx: -2.5 * s, dy: -2.5 * s), cornerRadius: 5 * s), with: .color(Theme.ground))
-            context.fill(Path(roundedRect: scaled(Mark.front), cornerRadius: 3 * s), with: .color(Theme.apple))
-            context.fill(Path(roundedRect: scaled(Mark.tab), cornerRadius: 2 * s), with: .color(Theme.ground))
+            context.fill(c, with: .color(Color(hex: p.ink)))
+            context.fill(Path(roundedRect: scaled(Mark.back), cornerRadius: 3 * s), with: .color(Color(hex: p.android)))
+            context.fill(Path(roundedRect: scaled(Mark.front).insetBy(dx: -2.5 * s, dy: -2.5 * s), cornerRadius: 5 * s), with: .color(ground))
+            context.fill(Path(roundedRect: scaled(Mark.front), cornerRadius: 3 * s), with: .color(Color(hex: p.apple)))
+            context.fill(Path(roundedRect: scaled(Mark.tab), cornerRadius: 2 * s), with: .color(ground))
         }
         .frame(width: size, height: size)
     }

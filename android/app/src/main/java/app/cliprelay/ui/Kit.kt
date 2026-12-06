@@ -44,19 +44,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.cliprelay.Look
+import app.cliprelay.Palette
 import kotlinx.coroutines.delay
 
-// CoverRelay's palette, with a colour for each side.
-val Ground = Color(0xFF12171A)
-val Panel = Color(0xFF1C2327)
-val Raised = Color(0xFF2A3338)
-val Ink = Color(0xFFF1F3EE)
-val Muted = Color(0xFFA3AFB3)
+// The chosen theme's colours (see Look). Reading one in a screen or a drawing redraws it when the theme changes.
+val Ground get() = Look.palette.ground
+val Panel get() = Look.palette.panel
+val Raised get() = Look.palette.raised
+val Ink get() = Look.palette.ink
+val Muted get() = Look.palette.muted
 val Caution = Color(0xFFFFD166)
-/** Apple devices. */
-val AppleBlue = Color(0xFF5CC8E8)
+/** Apple devices, and the main buttons. */
+val AppleBlue get() = Look.palette.apple
 /** Android devices. */
-val DroidGreen = Color(0xFF9AD06B)
+val DroidGreen get() = Look.palette.droid
 val Soft = RoundedCornerShape(10.dp)
 
 @Composable
@@ -151,9 +153,9 @@ fun Dot(color: Color, size: Int = 8) = Box(Modifier.size(size.dp).background(col
  * [slide] runs from 0 (both clips tucked inside the C) to 1 (where they rest).
  */
 @Composable
-fun Mark(modifier: Modifier, slide: Float = 1f) = Canvas(modifier) { drawMark(slide) }
+fun Mark(modifier: Modifier, slide: Float = 1f, palette: Palette? = null) = Canvas(modifier) { drawMark(slide, palette ?: Look.palette) }
 
-fun DrawScope.drawMark(slide: Float = 1f) {
+fun DrawScope.drawMark(slide: Float = 1f, p: Palette = Look.palette) {
     val s = size.minDimension / 72f
     val ox = (size.width - 72 * s) / 2 + 2 * s
     val oy = (size.height - 72 * s) / 2
@@ -161,16 +163,16 @@ fun DrawScope.drawMark(slide: Float = 1f) {
         drawRoundRect(color, Offset(ox + (x + dx) * s, oy + y * s), Size(w * s, h * s), CornerRadius(r * s))
     val back = (1 - slide) * -24f
     val front = (1 - slide) * -18f
-    rect(38f, 17f, 34f, 26f, 3f, DroidGreen, back)
-    rect(23.5f, 28.5f, 43f, 33f, 5f, Ground, front)
-    rect(26f, 31f, 38f, 28f, 3f, AppleBlue, front)
-    rect(37f, 27f, 16f, 8f, 2f, Ground, front)
+    rect(38f, 17f, 34f, 26f, 3f, p.droid, back)
+    rect(23.5f, 28.5f, 43f, 33f, 5f, p.ground, front)
+    rect(26f, 31f, 38f, 28f, 3f, p.apple, front)
+    rect(37f, 27f, 16f, 8f, 2f, p.ground, front)
     // The C goes on top, so the clips seem to come out of it.
     val c = Path().apply {
         moveTo(ox, oy); lineTo(ox + 52 * s, oy); lineTo(ox + 52 * s, oy + 13 * s); lineTo(ox + 13 * s, oy + 13 * s)
         lineTo(ox + 13 * s, oy + 59 * s); lineTo(ox + 52 * s, oy + 59 * s); lineTo(ox + 52 * s, oy + 72 * s); lineTo(ox, oy + 72 * s); close()
     }
-    drawPath(c, Ink)
+    drawPath(c, p.ink)
 }
 
 /** The mark and the name, side by side. */

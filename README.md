@@ -31,6 +31,10 @@ Both devices need to be on the same Wi-Fi.
 - **With a camera:** tap **Scan the code instead** and scan the code in the Mac's **Pair a device** window.
 - **Mac not in the list?** Some networks block device discovery. Tap **Enter its address** and type the address shown at the bottom of **Pair a device**.
 
+## Themes
+
+There are five colour themes: Relay, Sunset, Grape, Mint and Mono. Each changes the colours, the logo and the app icon. On Android, open **Options › Theme**. On the Mac, open the gear menu and turn on **Theme colours**. The home screen or Finder may take a moment to show the new icon.
+
 ## Sending from Android
 
 Copies from Apple devices always arrive on their own. Going the other way, Android only lets an app read the clipboard while it's on screen, so there are a few ways to send:

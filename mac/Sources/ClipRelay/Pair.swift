@@ -28,6 +28,7 @@ enum PairWindow {
 struct PairView: View {
     @EnvironmentObject var relay: Relay
     @State private var copied = false
+    @ObservedObject private var look = Look.shared
 
     var body: some View {
         Group {
@@ -38,6 +39,8 @@ struct PairView: View {
         .background(Theme.ground)
         .foregroundStyle(Theme.ink)
         .preferredColorScheme(.dark)
+        .id(look.palette)
+        .onChange(of: look.palette) { NSApp.windows.first { $0.title == "Pair a device" }?.backgroundColor = NSColor(Theme.ground) }
         .animation(.easeOut(duration: 0.2), value: relay.request?.id)
     }
 
