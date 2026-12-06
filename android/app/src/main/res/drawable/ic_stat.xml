@@ -1,0 +1,7 @@
+<!-- Status bar and Quick Settings: the C and the front clip, in one colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="72" android:viewportHeight="72">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M0,0H52V13H13V59H52V72H0Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M29,31H61A3,3 0,0 1,64 34V56A3,3 0,0 1,61 59H29A3,3 0,0 1,26 56V34A3,3 0,0 1,29 31Z" />
+</vector>

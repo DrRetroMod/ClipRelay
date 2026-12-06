@@ -1,0 +1,185 @@
+import SwiftUI
+
+/// What opens from the menu bar.
+struct Panel: View {
+    @EnvironmentObject var relay: Relay
+    @State private var confirmReset = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            if let problem = relay.problem { Warning(text: problem) }
+            devices
+            recent
+            footer
+        }
+        .padding(14)
+        .frame(width: 360)
+        .background(Theme.ground)
+        .foregroundStyle(Theme.ink)
+        .preferredColorScheme(.dark)
+        .alert("Reset pairing?", isPresented: $confirmReset) {
+            Button("Reset", role: .destructive) { relay.resetPairing(); PairWindow.show(relay) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every paired device is disconnected, and has to scan the new code.")
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Logo(size: 26)
+            Text("ClipRelay").font(.system(size: 17, weight: .bold))
+            Spacer()
+            Button { relay.paused.toggle() } label: {
+                HStack(spacing: 6) {
+                    Circle().fill(relay.paused ? Theme.caution : Theme.android).frame(width: 7, height: 7)
+                    Text(relay.paused ? "Paused" : "Syncing").font(.system(size: 12, weight: .semibold))
+                }
+                .padding(.horizontal, 10).frame(height: 26)
+                .background(Capsule().fill(Theme.raised))
+            }
+            .buttonStyle(.plain)
+            .help(relay.paused ? "Resume syncing" : "Pause syncing in both directions")
+        }
+    }
+
+    private var devices: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if relay.devices.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "antenna.radiowaves.left.and.right").foregroundStyle(Theme.muted)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("No devices connected").font(.system(size: 13, weight: .semibold))
+                        Text(relay.listening ? "Waiting on \(relay.name)" : "Starting…").font(.system(size: 11)).foregroundStyle(Theme.muted)
+                    }
+                    Spacer()
+                    PillButton(title: "Pair", primary: true) { PairWindow.show(relay) }
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
+            } else {
+                ForEach(relay.devices) { device in
+                    HStack(spacing: 10) {
+                        Image(systemName: "smartphone").foregroundStyle(Theme.android)
+                        Text(device.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        Spacer()
+                        Circle().fill(Theme.android).frame(width: 7, height: 7)
+                        Text("Connected").font(.system(size: 11)).foregroundStyle(Theme.muted)
+                    }
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
+                }
+            }
+        }
+    }
+
+    private var recent: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("RECENT").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
+                Spacer()
+                if !relay.history.isEmpty {
+                    Button("Clear") { relay.clearHistory() }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.muted)
+                }
+            }
+            if relay.history.isEmpty {
+                Text("Copy something on this Mac, your iPhone or iPad, or an Android device. It shows up here and on every clipboard.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ForEach(relay.history) { clip in ClipRow(clip: clip) { relay.use(clip) } }
+                    }
+                }
+                .frame(maxHeight: 300)
+                .fixedSize(horizontal: false, vertical: relay.history.count < 5)
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            PillButton(title: "Pair a device") { PairWindow.show(relay) }
+            Spacer()
+            Menu {
+                Toggle("Open at login", isOn: $relay.openAtLogin)
+                Divider()
+                Button("Reset pairing…") { confirmReset = true }
+                Divider()
+                Button("Quit ClipRelay") { NSApp.terminate(nil) }
+            } label: {
+                Image(systemName: "gearshape.fill").foregroundStyle(Theme.muted)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+        }
+    }
+}
+
+struct ClipRow: View {
+    let clip: Clip
+    let action: () -> Void
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            action()
+            copied = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copied = false }
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                RoundedRectangle(cornerRadius: 2).fill(clip.fromApple ? Theme.apple : Theme.android).frame(width: 3)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 4) {
+                        Image(systemName: icon).font(.system(size: 10))
+                        Text(clip.device).lineLimit(1)
+                        Text("·")
+                        TimelineView(.periodic(from: .now, by: 30)) { _ in Text(ago(clip.at)) }
+                        Spacer()
+                        if copied { Text("On every clipboard").foregroundStyle(Theme.android) }
+                    }
+                    .font(.system(size: 11)).foregroundStyle(Theme.muted)
+                    Text(clip.text.trimmingCharacters(in: .whitespacesAndNewlines))
+                        .font(.system(size: 13)).lineLimit(2).multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(10)
+            .hoverRow()
+        }
+        .buttonStyle(.plain)
+        .help("Copy to every device")
+    }
+
+    private var icon: String {
+        if !clip.fromApple { return "smartphone" }
+        return clip.device == "iPhone or iPad" ? "iphone" : "laptopcomputer"
+    }
+}
+
+struct Warning: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.caution)
+            Text(text).font(.system(size: 12)).foregroundStyle(Theme.caution)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.caution.opacity(0.12)))
+    }
+}
+
+func ago(_ date: Date) -> String {
+    let seconds = Int(Date().timeIntervalSince(date))
+    if seconds < 60 { return "just now" }
+    if seconds < 3600 { return "\(seconds / 60) min ago" }
+    if seconds < 86400 { return "\(seconds / 3600) h ago" }
+    return date.formatted(date: .abbreviated, time: .omitted)
+}

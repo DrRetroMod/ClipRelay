@@ -1,0 +1,149 @@
+package app.cliprelay
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PersistableBundle
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+/**
+ * Keeps the connection to the Mac open while ClipRelay isn't on screen. Android requires a notification for
+ * this. The service itself does very little: it waits on the network, and wakes only when something arrives.
+ */
+class RelayService : Service() {
+    companion object {
+        private const val CHANNEL = "connection"
+        private const val ID = 1
+
+        fun start(context: Context) {
+            if (Relay.state.value.pairing == null) return
+            runCatching { context.startForegroundService(Intent(context, RelayService::class.java)) }
+        }
+
+        fun stop(context: Context) = context.stopService(Intent(context, RelayService::class.java))
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val main = Handler(Looper.getMainLooper())
+    private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
+    private val notifications by lazy { getSystemService(NotificationManager::class.java) }
+    private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
+    private var link: Link? = null
+    private var watcher: LogWatcher? = null
+
+    /** Android only calls this for a background app in a way the log watcher can see. See [LogWatcher]. */
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { readIfAllowed() }
+
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { link?.retryNow() }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        notifications.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Connection to your Mac", NotificationManager.IMPORTANCE_MIN).apply {
+                description = "Shown while ClipRelay keeps the connection open. You can hide it in system settings."
+                setShowBadge(false)
+            },
+        )
+        startForeground(ID, notification(Relay.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        clipboard.addPrimaryClipChangedListener(clipListener)
+        connectivity.registerDefaultNetworkCallback(network)
+
+        scope.launch {
+            Relay.state.map { it.pairing }.distinctUntilChanged().collect { pairing ->
+                link?.stop(); link = null; Relay.link = null
+                if (pairing == null) { stopSelf(); return@collect }
+                link = Link(applicationContext, pairing) { wire -> main.post { received(wire) } }.also { Relay.link = it; it.start() }
+            }
+        }
+        scope.launch {
+            Relay.state.map { Triple(it.link, it.macLabel, it.problem) }.distinctUntilChanged().collect {
+                notifications.notify(ID, notification(Relay.state.value))
+            }
+        }
+        scope.launch {
+            Relay.state.map { it.autoReady }.distinctUntilChanged().collect { on ->
+                watcher?.stop(); watcher = null
+                if (on) watcher = LogWatcher(applicationContext).also { it.start() }
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Relay.refreshPermissions()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        watcher?.stop()
+        link?.stop()
+        Relay.link = null
+        Relay.linkChanged(LinkState.SEARCHING, null, null)
+        runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
+        runCatching { connectivity.unregisterNetworkCallback(network) }
+        super.onDestroy()
+    }
+
+    /** From the Mac: straight onto this device's clipboard. */
+    private fun received(wire: Wire) {
+        val text = wire.text ?: return
+        Relay.lastText = text
+        Relay.lastSetAt = System.currentTimeMillis()
+        val clip = ClipData.newPlainText("ClipRelay", text)
+        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_REMOTE_DEVICE, true) }
+        runCatching { clipboard.setPrimaryClip(clip) }
+        Relay.record(Clip(text, wire.name ?: Relay.state.value.macLabel, fromMac = true))
+    }
+
+    /** Works when ClipRelay is on screen. In the background Android says no, and that refusal is what the log watcher sees. */
+    private fun readIfAllowed() {
+        val text = runCatching { clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() }.getOrNull()
+        if (!text.isNullOrBlank() && text != Relay.lastText) Relay.send(text)
+    }
+
+    private fun notification(s: RelayState): Notification {
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val send = PendingIntent.getActivity(
+            this, 1, Intent(this, ClipReaderActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val (title, text) = when {
+            s.link == LinkState.CONNECTED -> "Connected to ${s.macLabel}" to if (s.autoReady) "Copies go both ways automatically" else "Copies from your Apple devices arrive here"
+            s.problem != null -> "Not connected" to s.problem
+            else -> "Looking for ${s.macLabel}" to "Same Wi-Fi as your Mac? ClipRelay will connect when it can."
+        }
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setColor(0xFF5CC8E8.toInt())
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            .apply {
+                if (s.link == LinkState.CONNECTED && !s.autoReady) {
+                    addAction(Notification.Action.Builder(null, "Send clipboard", send).build())
+                }
+            }
+            .build()
+    }
+}
