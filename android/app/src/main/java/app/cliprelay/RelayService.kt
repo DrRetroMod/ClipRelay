@@ -27,7 +27,9 @@ import kotlinx.coroutines.flow.map
  */
 class RelayService : Service() {
     companion object {
-        private const val CHANNEL = "connection"
+        // Earlier channels were at minimum and low importance, which keep the icon out of the status bar.
+        private const val CHANNEL = "status"
+        private val OLD_CHANNELS = listOf("connection", "background")
         private const val ID = 1
 
         fun start(context: Context) {
@@ -58,11 +60,16 @@ class RelayService : Service() {
     override fun onCreate() {
         super.onCreate()
         notifications.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Connection to your Mac", NotificationManager.IMPORTANCE_MIN).apply {
-                description = "Shown while ClipRelay keeps the connection open. You can hide it in system settings."
+            // Default, the lowest importance whose icon Android shows in the status bar. Sound and vibration are
+            // off and it alerts only once, so it never makes a noise or pops up (only high importance does that).
+            NotificationChannel(CHANNEL, "Running in the background", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Shows ClipRelay's icon in the status bar while it keeps the connection to your Mac open."
+                enableVibration(false)
+                setSound(null, null)
                 setShowBadge(false)
             },
         )
+        OLD_CHANNELS.forEach(notifications::deleteNotificationChannel)
         startForeground(ID, notification(Relay.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         clipboard.addPrimaryClipChangedListener(clipListener)
         connectivity.registerDefaultNetworkCallback(network)
@@ -76,7 +83,8 @@ class RelayService : Service() {
         }
         scope.launch {
             Relay.state.map { Triple(it.link, it.macLabel, it.problem) }.distinctUntilChanged().collect {
-                notifications.notify(ID, notification(Relay.state.value))
+                // Once unpaired the service is stopping, and posting now would leave the notification behind.
+                if (Relay.state.value.pairing != null) notifications.notify(ID, notification(Relay.state.value))
             }
         }
         scope.launch {
@@ -94,10 +102,13 @@ class RelayService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        notifications.cancel(ID)
         watcher?.stop()
         link?.stop()
         Relay.link = null
-        Relay.linkChanged(LinkState.SEARCHING, null, null)
+        // Keeps any message, like the Mac having unpaired this device.
+        Relay.linkChanged(LinkState.SEARCHING, null, Relay.state.value.problem)
         runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
         runCatching { connectivity.unregisterNetworkCallback(network) }
         super.onDestroy()
@@ -131,7 +142,9 @@ class RelayService : Service() {
             else -> "Looking for ${s.macLabel}" to "Same Wi-Fi as your Mac? ClipRelay will connect when it can."
         }
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat)
+            .setSmallIcon(if (s.link == LinkState.CONNECTED) R.drawable.ic_stat else R.drawable.ic_stat_searching)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(open)

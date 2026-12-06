@@ -84,9 +84,12 @@ class SendTile : TileService() {
     }
 }
 
-/** Reconnects after a restart or an update, if paired. */
+/** Reconnects when the device starts, if paired and Start at boot is on. Always after an update, if it was running. */
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = RelayService.start(context)
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED && !Relay.state.value.startAtBoot) return
+        RelayService.start(context)
+    }
 }
 
 /**

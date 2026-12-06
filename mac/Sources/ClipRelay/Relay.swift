@@ -5,10 +5,11 @@ import ServiceManagement
 
 /// Everything the menu bar shows, and the glue between the clipboard and connected devices. Main thread only.
 final class Relay: ObservableObject {
+    /// A paired device, whether connected right now or not.
     struct Device: Identifiable, Equatable {
         let id: UUID
         let name: String
-        let since: Date
+        let connected: Bool
     }
 
     /// A device asking to pair by code. Both screens show `code`; the person accepts here if they match.
@@ -21,6 +22,7 @@ final class Relay: ObservableObject {
     }
 
     @Published private(set) var devices: [Device] = []
+    var anyConnected: Bool { devices.contains(where: \.connected) }
     @Published private(set) var request: PairRequest?
     /// Kept in memory only, and lost when ClipRelay quits.
     @Published private(set) var history: [Clip] = []
@@ -40,11 +42,10 @@ final class Relay: ObservableObject {
     let port = defaultPort
     let name = Host.current().localizedName ?? "Mac"
 
-    private let vault = Vault()
+    private let keys = Keyring()
     private let watcher = PasteboardWatcher()
     private var server: Server?
     private var peers: [UUID: Peer] = [:]
-    private var since: [UUID: Date] = [:]
     /// Clip ids seen recently, so the same message is never applied twice.
     private var seen: [String] = []
     private var pinger: Timer?
@@ -60,6 +61,7 @@ final class Relay: ObservableObject {
         timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common)
         pinger = timer
+        refreshDevices()
         // The first time, say hello with the pairing code, since a menu bar app is otherwise easy to miss.
         if !UserDefaults.standard.bool(forKey: "welcomed") {
             UserDefaults.standard.set(true, forKey: "welcomed")
@@ -76,7 +78,7 @@ final class Relay: ObservableObject {
         parts.host = "pair"
         parts.queryItems = [
             URLQueryItem(name: "v", value: "1"),
-            URLQueryItem(name: "k", value: vault.keyText),
+            URLQueryItem(name: "k", value: keys.pendingText),
             URLQueryItem(name: "n", value: name),
             URLQueryItem(name: "p", value: String(port)),
             URLQueryItem(name: "a", value: localAddresses().joined(separator: ",")),
@@ -86,11 +88,22 @@ final class Relay: ObservableObject {
 
     var addresses: [String] { localAddresses() }
 
-    /// A new key. Devices paired before are disconnected, and have to scan the new code.
+    /// Forgets every device. Each one is told, and goes back to its pairing screen.
     func resetPairing() {
-        vault.reset()
-        peers.values.forEach { $0.close() }
-        objectWillChange.send()
+        for peer in peers.values where peer.verified { send(Wire(t: "unpair"), to: peer) }
+        let all = Array(peers.values)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { all.forEach { $0.close() } }
+        keys.reset()
+        refreshDevices()
+    }
+
+    /// Forgets one device. If it's connected, it's told, and goes back to its pairing screen.
+    func unpair(_ id: UUID) {
+        let connected = peers.values.filter { $0.deviceID == id }
+        connected.forEach { send(Wire(t: "unpair"), to: $0) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { connected.forEach { $0.close() } }
+        keys.remove(id)
+        refreshDevices()
     }
 
     // MARK: Clipboard
@@ -151,7 +164,9 @@ final class Relay: ObservableObject {
         guard let request else { return }
         self.request = nil
         let key = SymmetricKey(data: SHA256.hash(data: Data("cliprelay-pair-key".utf8) + request.secret))
-        guard let box = try? AES.GCM.seal(vault.keyData, using: key).combined else { request.peer.close(); return }
+        let device = keys.add(name: request.device)
+        refreshDevices()
+        guard let box = try? AES.GCM.seal(device.key, using: key).combined else { request.peer.close(); return }
         sendPlain(Wire(t: "pair-key", box: box.base64EncodedString()), to: request.peer)
         // The device reconnects as itself straight away.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { request.peer.close() }
@@ -202,22 +217,42 @@ final class Relay: ObservableObject {
     private func drop(_ peer: Peer) {
         if request?.peer === peer { request = nil }
         peers[peer.id] = nil
-        since[peer.id] = nil
         refreshDevices()
     }
 
     private func received(_ data: Data, from peer: Peer) {
-        // Anything that doesn't open with our key, or is stale, ends the connection.
-        guard let plain = vault.open(data), let wire = try? decoder.decode(Wire.self, from: plain), wire.fresh else {
+        // The first message shows which device this is, by which key opens it. After that, only that key will do.
+        // Anything that doesn't open, or is stale, ends the connection.
+        var plain: Data?
+        if let key = peer.key {
+            plain = keys.open(data, with: key)
+        } else if let found = keys.identify(data) {
+            peer.key = found.key
+            peer.deviceID = found.device?.id
+            plain = found.plain
+        }
+        guard let plain, let wire = try? decoder.decode(Wire.self, from: plain), wire.fresh else {
             peer.close()
             return
         }
         switch wire.t {
         case "hello":
-            peer.verified = true
-            peer.name = String((wire.name ?? "Android").prefix(60))
-            since[peer.id] = since[peer.id] ?? Date()
+            let deviceName = String((wire.name ?? "Android").prefix(60))
             send(Wire(t: "hello", name: name, nonce: wire.nonce), to: peer)
+            guard let id = peer.deviceID else {
+                // It used the QR code's key: it becomes a paired device with a key of its own, and reconnects
+                // with that. The QR code changes, so the old one can't be used again.
+                let device = keys.add(name: deviceName)
+                keys.replacePending()
+                send(Wire(t: "rekey", box: Keyring.text(device.key)), to: peer)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { peer.close() }
+                refreshDevices()
+                objectWillChange.send()
+                return
+            }
+            peer.verified = true
+            peer.name = deviceName
+            keys.rename(id, to: deviceName)
             refreshDevices()
         case "clip":
             guard peer.verified, !paused, let text = wire.text, !text.isEmpty, let id = wire.id, !seen.contains(id) else { return }
@@ -233,7 +268,7 @@ final class Relay: ObservableObject {
     }
 
     private func send(_ wire: Wire, to peer: Peer) {
-        guard let plain = try? encoder.encode(wire), let sealed = vault.seal(plain) else { return }
+        guard let key = peer.key, let plain = try? encoder.encode(wire), let sealed = keys.seal(plain, with: key) else { return }
         peer.send(sealed)
     }
 
@@ -242,9 +277,8 @@ final class Relay: ObservableObject {
     }
 
     private func refreshDevices() {
-        devices = peers.values.filter(\.verified)
-            .map { Device(id: $0.id, name: $0.name, since: since[$0.id] ?? Date()) }
-            .sorted { $0.since < $1.since }
+        let connected = Set(peers.values.filter(\.verified).compactMap(\.deviceID))
+        devices = keys.devices.map { Device(id: $0.id, name: $0.name, connected: connected.contains($0.id)) }
     }
 }
 

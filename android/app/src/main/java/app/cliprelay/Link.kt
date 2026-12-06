@@ -102,6 +102,10 @@ class Link(
                         Relay.linkChanged(LinkState.CONNECTED, wire.name, null)
                     } else break
                     "clip" -> if (accepted) onClip(wire)
+                    // A key of this device's own, replacing the one from the QR code (or the first alpha's shared key).
+                    "rekey" -> if (accepted) wire.box?.let(Relay::rekey)
+                    // Unpaired on the Mac.
+                    "unpair" -> if (accepted) { Relay.unpairedByMac(); break }
                 }
             }
         } catch (_: IOException) {

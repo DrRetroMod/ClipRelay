@@ -57,6 +57,8 @@ data class RelayState(
     val autoSend: Boolean = false,
     val logsGranted: Boolean = false,
     val overlayGranted: Boolean = false,
+    /** Connect to the Mac when the device starts, without opening ClipRelay. */
+    val startAtBoot: Boolean = true,
 ) {
     val macLabel get() = macName ?: pairing?.name ?: "your Mac"
     val autoReady get() = autoSend && logsGranted && overlayGranted
@@ -87,6 +89,7 @@ object Relay {
         _state.value = RelayState(
             pairing = pairing, link = if (pairing == null) LinkState.UNPAIRED else LinkState.SEARCHING,
             autoSend = prefs.getBoolean("autoSend", false),
+            startAtBoot = prefs.getBoolean("startAtBoot", true),
         )
         refreshPermissions()
     }
@@ -106,6 +109,24 @@ object Relay {
         RelayService.start(app)
     }
 
+    /** The Mac gave this device a key of its own. Reconnects with it. */
+    fun rekey(key: String) {
+        val pairing = state.value.pairing ?: return
+        val uri = Uri.parse(pairing.link)
+        val link = uri.buildUpon().clearQuery().apply {
+            uri.queryParameterNames.forEach { name -> appendQueryParameter(name, if (name == "k") key else uri.getQueryParameter(name)) }
+        }.build().toString()
+        val updated = Pairing.parse(link) ?: return
+        Vault.save(app, updated.link)
+        _state.update { it.copy(pairing = updated) }
+    }
+
+    fun unpairedByMac() {
+        val mac = state.value.macLabel
+        unpair()
+        _state.update { it.copy(problem = "$mac unpaired this device. Pair again to keep sharing.") }
+    }
+
     fun unpair() {
         Vault.save(app, null)
         _state.update { it.copy(pairing = null, link = LinkState.UNPAIRED, macName = null, problem = null) }
@@ -115,6 +136,11 @@ object Relay {
     fun setAutoSend(on: Boolean) {
         app.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("autoSend", on).apply()
         _state.update { it.copy(autoSend = on) }
+    }
+
+    fun setStartAtBoot(on: Boolean) {
+        app.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("startAtBoot", on).apply()
+        _state.update { it.copy(startAtBoot = on) }
     }
 
     fun clearHistory() = _state.update { it.copy(clips = emptyList()) }
