@@ -6,6 +6,7 @@ struct ClipRelayApp: App {
     @StateObject private var relay = Relay()
 
     init() {
+        Updater.settleOtherCopies()
         // Applies the chosen theme's icon at launch.
         _ = Look.shared
         Updater.shared.start()
