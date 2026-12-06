@@ -53,20 +53,34 @@ struct PairView: View {
             }
             .padding(.top, 8)
 
+            // The easy way first: no camera needed, which suits handhelds like the Thor.
+            VStack(alignment: .leading, spacing: 8) {
+                Text("EASIEST: PAIR FROM ANDROID").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
+                Text("No camera needed. The app finds this Mac on your Wi-Fi by itself.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Step(n: 1, text: "Open ClipRelay on your Android device, on the same Wi-Fi as this Mac.")
+                Step(n: 2, text: "Tap \(relay.name) in the list of Macs.")
+                Step(n: 3, text: "Check that both screens show the same 6-digit code, then click Pair here.")
+                Text("\(relay.name) not in the list? Tap Enter its address and type \(relay.addresses.first ?? "the address below").")
+                    .font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.panel))
+
+            HStack(spacing: 8) {
+                Rectangle().fill(Theme.raised).frame(height: 1)
+                Text("or, with a camera, scan this code").font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize()
+                Rectangle().fill(Theme.raised).frame(height: 1)
+            }
+
             Image(nsImage: qrCode(link))
                 .interpolation(.none)
                 .resizable()
-                .frame(width: 240, height: 240)
-                .padding(14)
+                .frame(width: 190, height: 190)
+                .padding(12)
                 .background(RoundedRectangle(cornerRadius: 16).fill(.white))
-                .overlay(alignment: .center) { Logo(size: 44).padding(6).background(RoundedRectangle(cornerRadius: 8).fill(Theme.ground)) }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Step(n: 1, text: "Open ClipRelay on your Android device, on the same Wi-Fi.")
-                Step(n: 2, text: "Choose this Mac from the list, or scan this code.")
-                Step(n: 3, text: "With no camera, check the code it shows, then accept here.")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .center) { Logo(size: 36).padding(5).background(RoundedRectangle(cornerRadius: 8).fill(Theme.ground)) }
 
             Text("This code works once: the device that uses it gets a key of its own, and the code changes. Show it only to your own devices.")
                 .font(.system(size: 11)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
@@ -126,10 +140,10 @@ private struct Step: View {
     let text: String
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .top, spacing: 10) {
             Text("\(n)").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.ground)
                 .frame(width: 22, height: 22).background(Circle().fill(Theme.apple))
-            Text(text).font(.system(size: 13))
+            Text(text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
