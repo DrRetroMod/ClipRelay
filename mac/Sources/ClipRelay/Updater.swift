@@ -66,6 +66,8 @@ final class Updater: ObservableObject {
         phase = .checking
         quiet = quietly
         var request = URLRequest(url: UserDefaults.standard.string(forKey: "updateFeed").flatMap(URL.init(string:)) ?? Self.feed)
+        // Always fresh: a cached list from before a release would hide it.
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("ClipRelay-Updater", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 30
@@ -181,17 +183,45 @@ final class Updater: ObservableObject {
         }
         do {
             // The running copy keeps working from memory until it quits.
-            _ = try FileManager.default.replaceItemAt(here, withItemAt: new)
+            _ = try FileManager.default.replaceItemAt(here, withItemAt: new, options: .usingNewMetadataOnly)
         } catch {
             phase = .failed("Couldn't replace the app: \(error.localizedDescription)")
             return
         }
-        // Opens the new copy once this one has quit, so the two don't fight over the port.
-        let relaunch = Process()
-        relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
-        relaunch.arguments = ["-c", "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"", here.path]
-        try? relaunch.run()
-        NSApp.terminate(nil)
+        // macOS opens the new copy, which waits for this one to quit before it starts (see ClipRelayApp).
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        config.arguments = [Updater.afterUpdate]
+        config.activates = false
+        NSWorkspace.shared.openApplication(at: here, configuration: config) { _, error in
+            DispatchQueue.main.async {
+                if let error {
+                    self.phase = .failed("Updated, but couldn't restart: \(error.localizedDescription). Quit and open ClipRelay again.")
+                } else {
+                    NSApp.terminate(nil)
+                }
+            }
+        }
+    }
+
+    static let afterUpdate = "--after-update"
+
+    /// At launch: if another copy is running, this one waits for it to quit when it's the copy an update just
+    /// opened, and otherwise leaves, since one ClipRelay is enough.
+    static func settleOtherCopies() {
+        let me = ProcessInfo.processInfo.processIdentifier
+        func others() -> [NSRunningApplication] {
+            NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "app.cliprelay.mac")
+                .filter { $0.processIdentifier != me && !$0.isTerminated }
+        }
+        guard !others().isEmpty else { return }
+        if CommandLine.arguments.contains(afterUpdate) {
+            let deadline = Date().addingTimeInterval(15)
+            while !others().isEmpty, Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
+        } else {
+            others().first?.activate()
+            exit(0)
+        }
     }
 
     /// "v0.1.10-alpha" is newer than "0.1.9-alpha". The numbers decide; the suffix doesn't.
