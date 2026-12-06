@@ -1,0 +1,165 @@
+package app.cliprelay
+
+import android.Manifest
+import android.app.Application
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.util.Base64
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import org.json.JSONObject
+import java.util.UUID
+
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Relay.init(this)
+    }
+}
+
+/** Where to find the Mac, and the key shared with it. Read from the Mac's pairing code. */
+data class Pairing(val link: String, val keyText: String, val name: String, val port: Int, val hosts: List<String>) {
+    val key: ByteArray get() = Base64.decode(keyText, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+
+    companion object {
+        fun parse(text: String): Pairing? = runCatching {
+            val link = text.trim()
+            val uri = Uri.parse(link)
+            require(uri.scheme == "cliprelay" && uri.host == "pair")
+            val key = uri.getQueryParameter("k")!!
+            require(Base64.decode(key, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP).size == 32)
+            Pairing(
+                link, key, uri.getQueryParameter("n") ?: "Mac", uri.getQueryParameter("p")?.toInt() ?: 47310,
+                uri.getQueryParameter("a")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
+            )
+        }.getOrNull()
+    }
+}
+
+enum class LinkState { UNPAIRED, SEARCHING, CONNECTED }
+
+data class Clip(val text: String, val device: String, val fromMac: Boolean, val at: Long = System.currentTimeMillis(), val id: String = UUID.randomUUID().toString())
+
+data class RelayState(
+    val pairing: Pairing? = null,
+    val link: LinkState = LinkState.UNPAIRED,
+    /** What the Mac calls itself, once connected. */
+    val macName: String? = null,
+    /** Kept in memory only, so nothing copied is ever written to storage. */
+    val clips: List<Clip> = emptyList(),
+    /** A reason the Mac isn't connecting, worth showing. */
+    val problem: String? = null,
+    /** Send copies made in other apps automatically. Needs [logsGranted] and [overlayGranted]. */
+    val autoSend: Boolean = false,
+    val logsGranted: Boolean = false,
+    val overlayGranted: Boolean = false,
+) {
+    val macLabel get() = macName ?: pairing?.name ?: "your Mac"
+    val autoReady get() = autoSend && logsGranted && overlayGranted
+}
+
+/** The one place the service, the screens and the little helper activities all share. */
+object Relay {
+    private val _state = MutableStateFlow(RelayState())
+    val state: StateFlow<RelayState> = _state
+    private lateinit var app: Context
+
+    /** The text this app last put on the clipboard, or sent, so it is never sent back. */
+    @Volatile var lastText: String? = null
+    @Volatile var lastSetAt = 0L
+
+    /** Set by the service while it runs. */
+    @Volatile internal var link: Link? = null
+
+    val deviceName: String by lazy {
+        Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
+            ?: "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".trim()
+    }
+
+    fun init(context: Context) {
+        app = context.applicationContext
+        val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val pairing = Vault.load(app)?.let(Pairing::parse)
+        _state.value = RelayState(
+            pairing = pairing, link = if (pairing == null) LinkState.UNPAIRED else LinkState.SEARCHING,
+            autoSend = prefs.getBoolean("autoSend", false),
+        )
+        refreshPermissions()
+    }
+
+    fun refreshPermissions() {
+        _state.update {
+            it.copy(
+                logsGranted = app.checkSelfPermission(Manifest.permission.READ_LOGS) == PackageManager.PERMISSION_GRANTED,
+                overlayGranted = Settings.canDrawOverlays(app),
+            )
+        }
+    }
+
+    fun pair(pairing: Pairing) {
+        Vault.save(app, pairing.link)
+        _state.update { it.copy(pairing = pairing, link = LinkState.SEARCHING, macName = null, problem = null) }
+        RelayService.start(app)
+    }
+
+    fun unpair() {
+        Vault.save(app, null)
+        _state.update { it.copy(pairing = null, link = LinkState.UNPAIRED, macName = null, problem = null) }
+        RelayService.stop(app)
+    }
+
+    fun setAutoSend(on: Boolean) {
+        app.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("autoSend", on).apply()
+        _state.update { it.copy(autoSend = on) }
+    }
+
+    fun clearHistory() = _state.update { it.copy(clips = emptyList()) }
+
+    internal fun linkChanged(link: LinkState, macName: String?, problem: String?) =
+        _state.update { it.copy(link = if (it.pairing == null) LinkState.UNPAIRED else link, macName = macName ?: it.macName, problem = problem) }
+
+    internal fun record(clip: Clip) = _state.update { s ->
+        s.copy(clips = (listOf(clip) + s.clips.filterNot { it.text == clip.text }).take(40))
+    }
+
+    /** Sends text to the Mac. False if it isn't connected. */
+    fun send(text: String): Boolean {
+        if (text.isBlank() || text.length > 400_000) return false
+        val link = link ?: return false
+        if (state.value.link != LinkState.CONNECTED) return false
+        lastText = text
+        link.sendClip(text, deviceName)
+        record(Clip(text, deviceName, fromMac = false))
+        return true
+    }
+}
+
+/** What goes over the wire, inside the encryption. The same shape as `Wire` in the Mac app. */
+data class Wire(
+    val t: String, val id: String? = null, val name: String? = null, val text: String? = null, val nonce: String? = null,
+    /** Pairing only: a public key, and the sync key sealed for the device. */
+    val pub: String? = null, val box: String? = null,
+    val ts: Long = System.currentTimeMillis(),
+) {
+    fun encode(): ByteArray = JSONObject().apply {
+        put("t", t); put("ts", ts.toDouble())
+        id?.let { put("id", it) }; name?.let { put("name", it) }; text?.let { put("text", it) }; nonce?.let { put("nonce", it) }
+        pub?.let { put("pub", it) }; box?.let { put("box", it) }
+    }.toString().toByteArray()
+
+    /** Within two minutes of now, so a recorded message can't be played back later. */
+    val fresh get() = kotlin.math.abs(System.currentTimeMillis() - ts) < 120_000
+
+    companion object {
+        fun decode(bytes: ByteArray): Wire? = runCatching {
+            val o = JSONObject(String(bytes))
+            Wire(o.getString("t"), o.optString("id").ifEmpty { null }, o.optString("name").ifEmpty { null },
+                o.optString("text").ifEmpty { null }, o.optString("nonce").ifEmpty { null },
+                o.optString("pub").ifEmpty { null }, o.optString("box").ifEmpty { null }, o.getDouble("ts").toLong())
+        }.getOrNull()
+    }
+}
