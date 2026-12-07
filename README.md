@@ -1,5 +1,19 @@
 <h1 align="center"><img src="docs/icon.png" width="96" alt=""><br>ClipRelay</h1>
 
+> [!CAUTION]
+> **ClipRelay is retired and won't get any more updates. It has been succeeded by [DropRelay](https://github.com/DrRetroMod/DropRelay).**
+>
+> DropRelay is ClipRelay's successor, by the same author. It does everything ClipRelay does and adds:
+> - files and folders, sent either way between your Mac and Android
+> - copy a file on one device and paste it on the other
+> - Bluetooth when there's no Wi-Fi
+> - progress cards for big transfers
+> - optional screenshot sending, using both screens on dual-screen handhelds like the AYN Thor
+>
+> ClipRelay won't update itself to DropRelay, because it's a separate app. To move over, install DropRelay on your Mac and Android device from [DropRelay's Releases](https://github.com/DrRetroMod/DropRelay/releases), pair them, then delete ClipRelay from both.
+>
+> This repository stays up for reference. DropRelay is free and open source under GPL-3.0.
+
 Brings an Android device into your Apple clipboard. Copy on your Mac, iPhone or iPad and it's on the Android device's clipboard. Copy on the Android device and it's on all of them.
 
 > [!WARNING]
