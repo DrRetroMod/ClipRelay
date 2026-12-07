@@ -12,7 +12,7 @@
 >
 > ClipRelay won't update itself to DropRelay, because it's a separate app. To move over, install DropRelay on your Mac and Android device from [DropRelay's Releases](https://github.com/DrRetroMod/DropRelay/releases), pair them, then delete ClipRelay from both.
 >
-> This repository stays up for reference. DropRelay is free and open source under GPL-3.0.
+> This repository is archived: it stays up, read-only, for reference. DropRelay is free and open source under GPL-3.0.
 
 Brings an Android device into your Apple clipboard. Copy on your Mac, iPhone or iPad and it's on the Android device's clipboard. Copy on the Android device and it's on all of them.
 
